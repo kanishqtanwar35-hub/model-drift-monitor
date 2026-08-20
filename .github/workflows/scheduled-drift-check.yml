@@ -132,8 +132,13 @@ jobs:
               });
             }
 
-      - name: Fail the run on critical drift
+      # Annotated, not failed. A monitoring job's exit status should answer
+      # "did the monitor run correctly", not "what did it find" - otherwise a
+      # crashed monitor and a working monitor that found drift look identical
+      # in the Actions list, and the one you most need to notice is the
+      # crashed one. The finding goes in the issue and the job summary; the
+      # exit status stays reserved for the monitor's own health.
+      - name: Annotate critical drift
         if: steps.check.outputs.severity == 'high'
         run: |
-          echo "::error::Drift severity is high on ${{ steps.check.outputs.drifted }} feature(s)"
-          exit 1
+          echo "::error title=Critical drift::${{ steps.check.outputs.drifted }} feature(s) flagged - see the issue opened by the previous step"
