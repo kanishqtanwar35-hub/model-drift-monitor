@@ -1,0 +1,77 @@
+# Drift monitor configuration.
+#
+# Every number here is a decision with a cost attached, so each one carries the
+# cost rather than just the value.
+
+reference:
+  # Quantile bins, not equal-width. Ten is the conventional choice and it is a
+  # real trade: more bins detect narrower shifts and raise the null distribution
+  # of PSI (see docs/CALIBRATION.md), so a monitor with 40 bins needs a higher
+  # threshold to mean the same thing.
+  bins: 10
+
+  # Rows retained per numeric feature for the tests that need raw values
+  # (KS, Wasserstein). A reference profile carrying the whole training set is a
+  # data-governance problem wearing a monitoring hat.
+  sample_size: 5000
+
+detection:
+  # False discovery rate across features. Not the per-feature significance
+  # level: with 30 features at 0.05 uncorrected you get ~1.5 "significant"
+  # results per run with no drift at all, the channel gets muted within a
+  # fortnight, and the monitor is then worse than nothing.
+  alpha: 0.05
+
+  # Below this, every measure is dominated by sampling noise. The report still
+  # runs and carries a warning rather than refusing, because "no verdict" is
+  # not a useful answer to a scheduled job either.
+  min_rows: 100
+
+  # A new category must carry at least this share of the batch before it
+  # escalates to critical. One row in two thousand is a tail draw, not a schema
+  # break.
+  new_category_mass: 0.005
+
+thresholds:
+  # These are the FOLKLORE values, and they are wrong for most datasets. They
+  # exist so the tool runs before you have calibrated anything.
+  #
+  #   python -m monitor.cli calibrate --batch-rows <your batch size>
+  #
+  # replaces them with numbers measured on your reference at your batch size.
+  # See docs/CALIBRATION.md for why 0.10 and 0.25 are not constants.
+  psi:
+    low: 0.10
+    medium: 0.20
+    high: 0.30
+  jensen_shannon:
+    low: 0.10
+    medium: 0.20
+    high: 0.30
+
+calibration:
+  # Percentiles of the measured null distribution. low = 95th means about one
+  # feature in twenty trips it by chance, which is why low is a note and not an
+  # alert.
+  percentiles:
+    low: 95.0
+    medium: 99.0
+    high: 99.9
+  iterations: 200
+
+  # The threshold is max(measured percentile, practical floor). The measured
+  # half answers "is this more than noise"; the floor answers "do I care".
+  # Without the floor, a large reference makes the noise ceiling so low that
+  # every real shift is critical and the severity ladder collapses.
+  practical_floor:
+    psi: {low: 0.05, medium: 0.12, high: 0.25}
+    jensen_shannon: {low: 0.05, medium: 0.10, high: 0.20}
+
+alerting:
+  # Exit codes, for cron and CI. Both understand exit codes, which is a
+  # lower-friction integration than any webhook.
+  exit_codes:
+    none: 0
+    low: 0
+    medium: 1
+    high: 2
