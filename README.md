@@ -20,11 +20,16 @@ verdict on the left, what actually happened to the model on the right.
 | scenario | input drift | prediction drift | ΔAUC | Δaccuracy | verdict |
 |---|---|---|---|---|---|
 | `stable` | none | none | +0.017 | +0.005 | correctly quiet |
-| `harmless_covariate_drift` | **high** | none | +0.017 | +0.005 | **FALSE ALARM** |
+| `harmless_covariate_drift` | **high** | none/low | +0.017 | +0.005 | **FALSE ALARM** |
 | `harmful_covariate_drift` | high | high | −0.005 | −0.094 | correct alarm |
 | `concept_drift` | **none** | none | **−0.403** | −0.141 | **MISSED IT** |
 | `new_category` | high | none | −0.017 | −0.023 | correct alarm |
 | `gradual` | high | medium | +0.001 | −0.055 | correct alarm |
+
+<sub>Numbers from one run on scikit-learn 1.4 / numpy 1.26. The
+prediction-drift column moves by a level between library versions - see
+"Prediction drift" below. The tests pin the *comparative* claims, which hold
+across versions, rather than these exact cells.</sub>
 
 Two rows matter.
 
@@ -221,10 +226,19 @@ rather than weeks later when ground truth arrives — and in many systems ground
 truth never arrives at all.
 
 It is also the most direct evidence that input drift *matters*. Look at the
-prediction-drift column in the headline table: it is `none` for
-`harmless_covariate_drift` and `high` for `harmful_covariate_drift`, even though
-input drift is `high` for both. The output distribution not moving means the
-model's behaviour has not changed, whatever the inputs did.
+prediction-drift column in the headline table: it barely responds to
+`harmless_covariate_drift` and reaches `high` for `harmful_covariate_drift`,
+even though input drift is `high` for both. If the output distribution has not
+moved, the model's behaviour has not changed whatever the inputs did.
+
+**A better filter, not a perfect one, and CI proved the point.** The first
+version of that test asserted `harmless == none`. It held locally on
+scikit-learn 1.4 and failed on the runner's 1.7 with `medium`. Both runs are
+right: the model puts about 2% of its importance on `noise`, so a three-sigma
+shift in it does perturb the output a little, and how much depends on the
+fitted trees. The test now asserts the ordering - stable ≤ harmless < harmful -
+which is the claim that is actually true rather than a property of one library
+version.
 
 It cannot see concept drift either. Same inputs → same predictions → nothing to
 detect, while the labels have changed underneath. Nothing label-free can catch
