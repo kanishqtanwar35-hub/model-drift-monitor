@@ -102,7 +102,8 @@ catastrophe reaches it.
 The fix is boring. Resample the reference against itself a few hundred times at
 the batch size you actually score at, and put the threshold at a percentile of
 the result. Then "above threshold" means "larger than 99% of what pure sampling
-noise produces here".
+noise produces here". The long version, with the arithmetic behind why PSI
+scales as bins-over-batch-size, is in [docs/CALIBRATION.md](docs/CALIBRATION.md).
 
 **And then a second threshold on top of it.** Calibrating alone produced a
 monitor that was statistically correct and useless: with a 5,000-row reference
