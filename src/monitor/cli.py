@@ -41,8 +41,10 @@ def cmd_demo(args) -> int:
     from monitor.data import SCENARIOS, production_batch, training_set
     from monitor.detect.calibrate import calibrate
     from monitor.detect.detector import DriftDetector
+    from monitor.experiments import _verdict
     from monitor.model import evaluate, save, train
-    from monitor.report.render import to_html, to_json, to_markdown
+    from monitor.report.index import write_index
+    from monitor.report.render import to_html, to_json
     from monitor.stats.reference import capture
 
     out = Path(args.out)
@@ -85,6 +87,7 @@ def cmd_demo(args) -> int:
     print("-" * 68)
 
     worst = 0
+    entries = []
     for scenario in SCENARIOS:
         batch = production_batch(scenario.name, n=args.batch_rows)
         performance = evaluate(model, batch)
@@ -103,12 +106,34 @@ def cmd_demo(args) -> int:
 
         prediction = (report.prediction_drift.severity
                       if report.prediction_drift else "n/a")
+        entries.append({
+            "scenario": scenario.name,
+            "input_drift": report.severity,
+            "prediction_drift": prediction,
+            "auc_delta": f"{performance['roc_auc'] - baseline['roc_auc']:+.3f}",
+            "accuracy_delta": f"{performance['accuracy'] - baseline['accuracy']:+.3f}",
+            # The same scoring the experiment uses, so the dashboard and the
+            # README cannot disagree about whether an alarm was correct.
+            "monitor_was": _verdict(
+                report.severity,
+                performance["roc_auc"] - baseline["roc_auc"],
+                performance["accuracy"] - baseline["accuracy"],
+            ),
+        })
         print(f"{scenario.name:<26} {report.severity:<8} {prediction:<8} "
               f"{performance['roc_auc']:>7.3f} "
               f"{performance['roc_auc'] - baseline['roc_auc']:>+7.3f} "
               f"{performance['accuracy'] - baseline['accuracy']:>+7.3f}")
 
-    print(f"\nHTML reports written to {out}/")
+    write_index(entries, out / "index.html", extra_links=[
+        ("The drift-vs-decay experiment in full",
+         "https://github.com/kanishqtanwar35-hub/model-drift-monitor#the-result"),
+        ("Why the PSI thresholds everyone uses are wrong",
+         "https://github.com/kanishqtanwar35-hub/model-drift-monitor/blob/main/docs/CALIBRATION.md"),
+        ("Source", "https://github.com/kanishqtanwar35-hub/model-drift-monitor"),
+    ])
+
+    print(f"\nHTML reports and index.html written to {out}/")
     print("The two rows worth reading are harmless_covariate_drift "
           "(alarm, no harm) and concept_drift (harm, no alarm).")
     return 0

@@ -121,3 +121,37 @@ def test_json_uses_lf_line_endings(tmp_path, report):
     path = tmp_path / "report.json"
     to_json(report, path)
     assert b"\r\n" not in path.read_bytes()
+
+
+# -- the landing page -------------------------------------------------------
+
+def test_the_index_links_every_scenario(tmp_path):
+    from monitor.report.index import write_index
+
+    entries = [
+        {"scenario": "stable", "input_drift": "none", "prediction_drift": "none",
+         "auc_delta": "+0.017", "accuracy_delta": "+0.005",
+         "monitor_was": "correctly quiet"},
+        {"scenario": "concept_drift", "input_drift": "none",
+         "prediction_drift": "none", "auc_delta": "-0.403",
+         "accuracy_delta": "-0.141", "monitor_was": "MISSED IT"},
+    ]
+    path = tmp_path / "index.html"
+    write_index(entries, path, extra_links=[("Source", "https://example.com")])
+
+    text = path.read_text(encoding="utf-8")
+    assert 'href="report_stable.html"' in text
+    assert 'href="report_concept_drift.html"' in text
+    assert "MISSED IT" in text
+    assert "https://example.com" in text
+
+
+def test_the_index_escapes_scenario_names(tmp_path):
+    from monitor.report.index import write_index
+
+    path = tmp_path / "index.html"
+    write_index([{"scenario": "<script>alert(1)</script>", "input_drift": "none",
+                  "monitor_was": "correctly quiet"}], path)
+    text = path.read_text(encoding="utf-8")
+    assert "<script>alert(1)</script>" not in text
+    assert "&lt;script&gt;" in text

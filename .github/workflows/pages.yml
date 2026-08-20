@@ -1,0 +1,74 @@
+name: Publish dashboard
+
+# The dashboard is regenerated from the code on every push to main and
+# published to GitHub Pages - free on public repositories, no server, no build
+# step, and nothing to keep running.
+#
+# Publishing the *generated* output rather than a checked-in HTML file matters:
+# a dashboard committed by hand goes stale the first time the detector changes
+# and nobody notices, because it still renders perfectly.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# One deployment at a time, and let a newer push win. Cancelling an in-flight
+# deploy is safe here because the output is regenerated from scratch every run.
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - run: pip install -r requirements.txt
+
+      - name: Generate the reports
+        env:
+          PYTHONPATH: src
+        run: python -m monitor.cli demo
+
+      - name: Add the calibration evidence to the page
+        env:
+          PYTHONPATH: src
+        run: |
+          {
+            echo '<!doctype html><meta charset="utf-8">'
+            echo '<title>Calibration</title>'
+            echo '<style>body{background:#0d1117;color:#e6edf3;font:14px ui-monospace,'
+            echo 'SFMono-Regular,Consolas,monospace;padding:2rem;max-width:900px;margin:auto}'
+            echo 'a{color:#79c0ff}</style>'
+            echo '<p><a href="index.html">&larr; back</a></p><pre>'
+            python -m monitor.cli calibrate --iterations 200
+            echo '</pre>'
+          } > artifacts/calibration.html
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: artifacts
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

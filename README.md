@@ -7,7 +7,7 @@ thresholds nobody measured, and they treat input drift as a proxy for model
 health. This repository demonstrates both failures on data where the ground
 truth is known by construction, then fixes them.
 
-**Status:** 102 tests. The headline claims below are pinned as assertions, so
+**Status:** 104 tests. The headline claims below are pinned as assertions, so
 the README cannot go stale while the code changes underneath it.
 
 ---
@@ -48,7 +48,11 @@ can see this, and no label-free method can either.
 > a proxy for model health.** Anyone selling it as one is selling you the row
 > above.
 
-Reproduce: `python -m monitor.cli experiment`.
+**[Live dashboard](https://kanishqtanwar35-hub.github.io/model-drift-monitor/)**
+— regenerated from the code on every push, so it cannot go stale. Click any
+scenario for the full per-feature report.
+
+Reproduce locally: `python -m monitor.cli experiment`.
 
 ---
 
@@ -60,7 +64,7 @@ cd model-drift-monitor
 pip install -r requirements.txt
 export PYTHONPATH=src
 
-pytest -q                        # 102 tests
+pytest -q                        # 104 tests
 python -m monitor.cli demo       # train, capture, check, write HTML reports
 python -m monitor.cli experiment # the two tables above
 python -m monitor.cli calibrate  # what "no drift" actually looks like
@@ -304,6 +308,15 @@ Here the ground truth is known by construction, so the monitor's verdict can be
 from the data generator, not from the monitor being evaluated.
 
 ---
+
+## Deployment
+
+**GitHub Pages**, published by `.github/workflows/pages.yml` on every push to
+main. Free on public repositories, no server, nothing to keep running.
+
+The dashboard is *generated* rather than checked in. A hand-committed HTML file
+goes stale the first time the detector changes and nobody notices, because it
+still renders perfectly.
 
 ## Running it on a schedule
 
