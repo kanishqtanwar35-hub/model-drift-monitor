@@ -1,0 +1,139 @@
+name: Scheduled drift check
+
+# A drift monitor nobody runs is a drift monitor that does not exist. This is
+# the cheapest possible scheduler: GitHub Actions cron, free on public
+# repositories, no infrastructure, no cost.
+#
+# In a real deployment the "yesterday's scored requests" step reads from a
+# warehouse. Here it generates a batch, because the point being demonstrated is
+# the schedule-report-alert loop rather than the query.
+
+on:
+  schedule:
+    # 06:00 UTC daily. Note that GitHub's scheduler is best-effort and can be
+    # delayed by tens of minutes under load - fine for a daily drift check, and
+    # a reason not to build anything latency-sensitive on it.
+    - cron: "0 6 * * *"
+  workflow_dispatch:
+    inputs:
+      scenario:
+        description: "Which drift scenario to simulate"
+        required: false
+        default: "gradual"
+        type: choice
+        options:
+          - stable
+          - harmless_covariate_drift
+          - harmful_covariate_drift
+          - concept_drift
+          - new_category
+          - gradual
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - run: pip install -r requirements.txt
+
+      - name: Capture the reference and score yesterday's traffic
+        id: check
+        env:
+          PYTHONPATH: src
+          SCENARIO: ${{ inputs.scenario || 'gradual' }}
+        run: |
+          python - <<'PY'
+          import os, pandas as pd
+          from monitor.data import production_batch, training_set
+          from monitor.detect.calibrate import calibrate
+          from monitor.detect.detector import DriftDetector
+          from monitor.model import train
+          from monitor.report.render import to_html, to_json, to_markdown
+          from monitor.stats.reference import capture
+
+          scenario = os.environ.get("SCENARIO", "gradual")
+
+          # In production: load the reference committed alongside the model.
+          # Recapturing here keeps the demo self-contained.
+          frame = training_set(n=6000)
+          model = train(frame)
+          reference = capture(frame.drop(columns=["default"]))
+          thresholds = calibrate(reference, batch_size=2000, iterations=120)
+
+          batch = production_batch(scenario, n=2000)
+          detector = DriftDetector(reference, importance=model.importance,
+                                   psi_thresholds=thresholds["psi"],
+                                   js_thresholds=thresholds["jensen_shannon"])
+          report = detector.detect(
+              batch.drop(columns=["default"]),
+              predictions=pd.Series(model.predict_proba(batch)),
+              reference_predictions=pd.Series(model.predict_proba(frame)),
+          )
+
+          to_html(report, "artifacts/daily.html", title=f"Daily drift check - {scenario}")
+          to_json(report, "artifacts/daily.json")
+          markdown = to_markdown(report, title=f"Drift check: {scenario}")
+          open("artifacts/daily.md", "w", encoding="utf-8").write(markdown)
+
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              out.write(f"severity={report.severity}\n")
+              out.write(f"drifted={len(report.drifted)}\n")
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as out:
+              out.write(markdown)
+          print(markdown)
+          PY
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: daily-drift-report
+          path: artifacts/daily.*
+          retention-days: 30
+
+      # Only medium and high open an issue. "low" is by construction about one
+      # feature in twenty tripping on noise, and an issue per day for that is
+      # how a monitor gets muted.
+      - name: Open an issue if the drift is worth acting on
+        if: steps.check.outputs.severity == 'medium' || steps.check.outputs.severity == 'high'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const body = fs.readFileSync('artifacts/daily.md', 'utf8');
+            const severity = '${{ steps.check.outputs.severity }}';
+            const title = `Drift detected (${severity}) - ${new Date().toISOString().slice(0,10)}`;
+
+            // Reuse today's issue rather than opening a second one. A monitor
+            // that opens an issue per run buries the first, which is the one
+            // with the earliest evidence in it.
+            const existing = await github.rest.issues.listForRepo({
+              owner: context.repo.owner, repo: context.repo.repo,
+              state: 'open', labels: 'drift',
+            });
+            const match = existing.data.find(i => i.title === title);
+            if (match) {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner, repo: context.repo.repo,
+                issue_number: match.number, body,
+              });
+            } else {
+              await github.rest.issues.create({
+                owner: context.repo.owner, repo: context.repo.repo,
+                title, body, labels: ['drift', severity],
+              });
+            }
+
+      - name: Fail the run on critical drift
+        if: steps.check.outputs.severity == 'high'
+        run: |
+          echo "::error::Drift severity is high on ${{ steps.check.outputs.drifted }} feature(s)"
+          exit 1

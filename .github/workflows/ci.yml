@@ -1,0 +1,56 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  tests:
+    name: tests (${{ matrix.python }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.10", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      # The suite includes the headline claims as assertions - that severe
+      # drift in an unused feature is a false alarm, that concept drift is
+      # invisible to input monitoring, and that a sliding reference is nearly
+      # blind to gradual drift. If any of those stop being true, the README is
+      # wrong and this job says so.
+      - name: Tests
+        env:
+          PYTHONPATH: src
+        run: pytest -q
+
+      - name: The demo runs end to end
+        env:
+          PYTHONPATH: src
+        run: python -m monitor.cli demo --train-rows 4000 --batch-rows 1000
+
+      - name: Calibration reproduces the argument about PSI thresholds
+        env:
+          PYTHONPATH: src
+        run: python -m monitor.cli calibrate --train-rows 4000 --iterations 80
+
+      - name: Upload the generated reports
+        if: matrix.python == '3.12'
+        uses: actions/upload-artifact@v4
+        with:
+          name: drift-reports
+          path: artifacts/*.html
+          retention-days: 14
