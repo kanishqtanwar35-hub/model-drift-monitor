@@ -7,7 +7,7 @@ thresholds nobody measured, and they treat input drift as a proxy for model
 health. This repository demonstrates both failures on data where the ground
 truth is known by construction, then fixes them.
 
-**Status:** 104 tests. The headline claims below are pinned as assertions, so
+**Status:** 107 tests. The headline claims below are pinned as assertions, so
 the README cannot go stale while the code changes underneath it.
 
 ---
@@ -64,7 +64,7 @@ cd model-drift-monitor
 pip install -r requirements.txt
 export PYTHONPATH=src
 
-pytest -q                        # 104 tests
+pytest -q                        # 107 tests
 python -m monitor.cli demo       # train, capture, check, write HTML reports
 python -m monitor.cli experiment # the two tables above
 python -m monitor.cli calibrate  # what "no drift" actually looks like

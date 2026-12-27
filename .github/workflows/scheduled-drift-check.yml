@@ -112,14 +112,15 @@ jobs:
             const severity = '${{ steps.check.outputs.severity }}';
             const title = `Drift detected (${severity}) - ${new Date().toISOString().slice(0,10)}`;
 
-            // Reuse today's issue rather than opening a second one. A monitor
-            // that opens an issue per run buries the first, which is the one
-            // with the earliest evidence in it.
+            // Reuse the open issue of the same severity rather than opening a
+            // second one. A monitor that opens an issue per run buries the
+            // first, which is the one with the earliest evidence in it. Match on
+            // labels, not the title: the title holds the date it was opened.
             const existing = await github.rest.issues.listForRepo({
               owner: context.repo.owner, repo: context.repo.repo,
-              state: 'open', labels: 'drift',
+              state: 'open', labels: `drift,${severity}`,
             });
-            const match = existing.data.find(i => i.title === title);
+            const match = existing.data.find(i => !i.pull_request);
             if (match) {
               await github.rest.issues.createComment({
                 owner: context.repo.owner, repo: context.repo.repo,
