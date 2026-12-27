@@ -323,11 +323,23 @@ still renders perfectly.
 `.github/workflows/scheduled-drift-check.yml` — daily cron, free on public
 repos, no infrastructure.
 
+**Currently switched off.** The data here is synthetic and seeded, so every daily
+run reported the same drift. It last ran by hand on 27 December 2026. To run it
+yourself in a fork, with Actions and Issues turned on:
+
+```bash
+gh workflow enable scheduled-drift-check.yml    # also turns the daily run back on
+gh workflow run scheduled-drift-check.yml
+gh workflow disable scheduled-drift-check.yml   # once the run has finished
+```
+
+Each run:
+
 - Writes an HTML report and a JSON record as build artefacts.
 - Puts the markdown summary in the job summary, so the verdict is visible from
   the Actions tab without downloading anything.
-- Opens a GitHub issue on `medium` or `high`, and **comments on the existing
-  issue** rather than opening a second one — a monitor that opens an issue per
+- Opens a GitHub issue on `medium` or `high`, and **comments on the open
+  issue of the same severity** rather than opening a second one — a monitor that opens an issue per
   run buries the first, which is the one with the earliest evidence in it.
 - `low` opens nothing. By construction `low` is about one feature in twenty
   tripping on noise.
